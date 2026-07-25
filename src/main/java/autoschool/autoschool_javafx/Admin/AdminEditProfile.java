@@ -74,7 +74,7 @@ public class AdminEditProfile implements Localisation {
         CommonMethods.setupDatePicker(datePicker);
     }
 
-    private String originalPhone, originalEmail;
+    private String originalPhone, originalEmail, currentPasswordHash;
 
     public void selectInformationFromDatabase() throws SQLException {
         Connection connection = DriverManager.getConnection(DataBase.DATABASEURL, DataBase.USERNAME, DataBase.PASSWORD);
@@ -98,7 +98,9 @@ public class AdminEditProfile implements Localisation {
                     sex = resultSet.getString("Стать");
                     setSexRadioButtons(sex);
 
-                    passwordTextField.setText(resultSet.getString("Пароль_входу"));
+                    currentPasswordHash = resultSet.getString("Пароль_входу");
+                    passwordTextField.clear();
+                    passwordTextField.setPromptText("Новий пароль");
 
                     originalPhone = resultSet.getString("Номер_телефону");
                     originalEmail = resultSet.getString("E-mail");
@@ -169,6 +171,15 @@ public class AdminEditProfile implements Localisation {
     }
 
     public String updateAdminProfileInDatabase() throws SQLException {
+        String passwordToSave;
+
+        if (passwordTextField.getText().isBlank()) {
+            // залишаємо старий хеш
+            passwordToSave = currentPasswordHash;
+        } else {
+            // користувач ввів новий пароль
+            passwordToSave = PasswordHasher.hash(passwordTextField.getText());
+        }
         Connection connection = DriverManager.getConnection(DataBase.DATABASEURL, DataBase.USERNAME, DataBase.PASSWORD);
         try {
             if (!phoneTextField.getText().equals(originalPhone) || !emailTextField.getText().equals(originalEmail)) {
@@ -184,7 +195,7 @@ public class AdminEditProfile implements Localisation {
                 statement.setString(5, phoneTextField.getText());
                 statement.setString(6, emailTextField.getText());
                 statement.setString(7, sex);
-                statement.setString(8, passwordTextField.getText());
+                statement.setString(8, passwordToSave);
                 statement.setString(9, String.valueOf(AdminMenuWindow.id_admin));
 
                 int rowsAffected = statement.executeUpdate(); // Execute the update

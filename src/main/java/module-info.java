@@ -5,6 +5,7 @@ module autoschool.autoschool_javafx {
     requires javafx.graphics;
     requires com.jfoenix;
     requires java.desktop;
+    requires jbcrypt;
 
 
     opens autoschool.autoschool_javafx to javafx.fxml;

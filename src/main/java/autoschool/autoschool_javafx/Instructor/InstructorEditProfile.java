@@ -75,7 +75,7 @@ public class InstructorEditProfile implements Localisation {
         CommonMethods.applySingleWordLimit(secondNameTextField);
     }
 
-    private String originalPhone, originalEmail;
+    private String originalPhone, originalEmail, currentPasswordHash;
 
     public void selectInformationFromDatabase() throws SQLException {
         Connection connection = DriverManager.getConnection(DataBase.DATABASEURL, DataBase.USERNAME, DataBase.PASSWORD);
@@ -100,7 +100,10 @@ public class InstructorEditProfile implements Localisation {
                     setSexRadioButtons(sex);
 
                     categoryComboBox.setValue(resultSet.getString("Категорія"));
-                    passwordTextField.setText(resultSet.getString("Пароль_входу"));
+                    currentPasswordHash = resultSet.getString("Пароль_входу");
+                    passwordTextField.clear();
+                    passwordTextField.setPromptText("Новий пароль");
+
 
                     originalPhone = resultSet.getString("Номер_телефону");
                     originalEmail = resultSet.getString("E-mail");
@@ -174,6 +177,16 @@ public class InstructorEditProfile implements Localisation {
     }
 
     public String updateInstructorProfileInDatabase() throws SQLException {
+        String passwordToSave;
+
+        if (passwordTextField.getText().isBlank()) {
+            // залишаємо старий хеш
+            passwordToSave = currentPasswordHash;
+        } else {
+            // користувач ввів новий пароль
+            passwordToSave = PasswordHasher.hash(passwordTextField.getText());
+        }
+
         Connection connection = DriverManager.getConnection(DataBase.DATABASEURL, DataBase.USERNAME, DataBase.PASSWORD);
         try {
             if (!phoneTextField.getText().equals(originalPhone) || !emailTextField.getText().equals(originalEmail)) {
@@ -190,7 +203,7 @@ public class InstructorEditProfile implements Localisation {
                 statement.setString(6, emailTextField.getText());
                 statement.setString(7, sex);
                 statement.setString(8, categoryComboBox.getValue());
-                statement.setString(9, passwordTextField.getText());
+                statement.setString(9, passwordToSave);
                 statement.setString(10, String.valueOf(InstructorMenuWindow.id_instructor));
 
                 int rowsAffected = statement.executeUpdate(); // Execute the update

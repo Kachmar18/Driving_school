@@ -160,7 +160,7 @@ public class InstructorNewAccount implements Localisation {
                 statement.setString(6, emailTextField.getText());
                 statement.setString(7, sex);
                 statement.setString(8, categoryComboBox.getValue());
-                statement.setString(9, passwordTextField.getText());
+                statement.setString(9, PasswordHasher.hash(passwordTextField.getText()));
                 statement.setString(10, specialPasswordTextField.getText());
 
                 int rowsAffected = statement.executeUpdate(); // Execute the update

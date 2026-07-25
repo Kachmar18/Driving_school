@@ -151,7 +151,7 @@ public class StudentNewAccount implements Localisation {
                 statement.setString(6, emailTextField.getText());
                 statement.setString(7, sex);
                 statement.setString(8, categoryComboBox.getValue());
-                statement.setString(9, passwordTextField.getText());
+                statement.setString(9, PasswordHasher.hash(passwordTextField.getText()));
 
                 int rowsAffected = statement.executeUpdate(); // Execute the update
                 if (rowsAffected > 0) { // Check the result of the update

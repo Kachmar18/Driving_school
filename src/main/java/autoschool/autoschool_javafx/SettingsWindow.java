@@ -128,9 +128,9 @@ public class SettingsWindow implements Localisation{
                     if (continueDelete){
                         String errorMessage = null;
                         switch (MainWindow.currentRoleState) {
-                            case 0 -> errorMessage = deleteAccountFromDatabase(MainWindow.currentRoleState, email, password, DataBase.sql_deleteStudentAccount);
-                            case 1 -> errorMessage = deleteAccountFromDatabase(MainWindow.currentRoleState, email, password, DataBase.sql_deleteInstructorAccount);
-                            case 2 -> errorMessage = deleteAccountFromDatabase(MainWindow.currentRoleState, email, password, DataBase.sql_deleteAdminAccount);
+                            case 0 -> errorMessage = deleteAccountFromDatabase(MainWindow.currentRoleState, email, PasswordHasher.hash(password), DataBase.sql_deleteStudentAccount);
+                            case 1 -> errorMessage = deleteAccountFromDatabase(MainWindow.currentRoleState, email, PasswordHasher.hash(password), DataBase.sql_deleteInstructorAccount);
+                            case 2 -> errorMessage = deleteAccountFromDatabase(MainWindow.currentRoleState, email, PasswordHasher.hash(password), DataBase.sql_deleteAdminAccount);
                         }
 
                         if (errorMessage == null) {

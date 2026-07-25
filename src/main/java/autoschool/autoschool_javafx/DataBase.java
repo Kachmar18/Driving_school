@@ -75,32 +75,43 @@ public class DataBase {
     }
 
     // * ПЕРЕВІРКА ІСНУВАННЯ АКАУНТУ ПРИ ВХОДІ
-    public static final String sql_loginStudentAccount = "SELECT * FROM `Студент` WHERE (`E-mail` = ? AND `Пароль_входу` = ?) OR (`E-mail` = ? AND `Прізвище`= ? AND `Ім'я` = ?); ";
-    public static final String sql_loginInstructorAccount = "SELECT * FROM `інструктор` WHERE (`E-mail` = ? AND `Пароль_входу` = ?) OR (`E-mail` = ? AND `Прізвище`= ? AND `Ім'я` = ?); ";
-    public static final String sql_loginAdminAccount = "SELECT * FROM `адміністратор` WHERE (`E-mail` = ? AND `Пароль_входу` = ?) OR (`E-mail` = ? AND `Прізвище`= ? AND `Ім'я` = ?); ";
-    public static String[] loginAccount(Connection connection, String sql_statement, TextField email, TextField password, TextField lastName, TextField firstName, String idColumnName){
+    public static final String sql_loginStudentAccount =
+            "SELECT * FROM `Студент` WHERE `E-mail` = ? OR (`E-mail` = ? AND `Прізвище` = ? AND `Ім'я` = ?);";
+    public static final String sql_loginInstructorAccount = "SELECT * FROM `інструктор` WHERE `E-mail` = ? OR (`E-mail` = ? AND `Прізвище` = ? AND `Ім'я` = ?); ";
+    public static final String sql_loginAdminAccount = "SELECT * FROM `адміністратор` WHERE `E-mail` = ? OR (`E-mail` = ? AND `Прізвище` = ? AND `Ім'я` = ?); ";
+    public static String[] loginAccount(Connection connection, String sql_statement, TextField email, TextField password, TextField lastName, TextField firstName, String idColumnName) {
         try (PreparedStatement statement = connection.prepareStatement(sql_statement)) {
             statement.setString(1, email.getText());
-            statement.setString(2, password.getText());
-            statement.setString(3, email.getText());
-            statement.setString(4, lastName.getText());
-            statement.setString(5, firstName.getText());
+            statement.setString(2, email.getText());
+            statement.setString(3, lastName.getText());
+            statement.setString(4, firstName.getText());
 
             try (ResultSet resultSet = statement.executeQuery()) {
                 if (resultSet.next()) {
+
+                    String hash = resultSet.getString("Пароль_входу");
+
+                    // Якщо користувач входить за паролем
+                    if (!password.getText().isBlank()) {
+
+                        if (!PasswordHasher.verify(password.getText(), hash)) {
+                            BasicValues.showErrorAlert(LanguageManager.getString("loginFailedError"));
+                            return null;
+                        }
+                    }
+
                     String id = resultSet.getString(idColumnName);
                     String name = resultSet.getString("Ім'я");
                     String surname = resultSet.getString("Прізвище");
+
                     return new String[]{id, name, surname};
-                } else {
-                    BasicValues.showErrorAlert(LanguageManager.getString("loginFailedError"));
-                    return null;
                 }
             }
         } catch (SQLException e) {
             e.printStackTrace();
             return null; // Handle the SQL exception, show an error message, or log the exception
         }
+        return new String[0];
     }
 
     // * ВИДАЛЕННЯ АКАУНТУ

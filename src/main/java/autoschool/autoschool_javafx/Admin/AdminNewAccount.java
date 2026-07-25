@@ -149,7 +149,7 @@ public class AdminNewAccount implements Localisation {
                 statement.setString(5, phoneTextField.getText());
                 statement.setString(6, emailTextField.getText());
                 statement.setString(7, sex);
-                statement.setString(8, passwordTextField.getText());
+                statement.setString(8, PasswordHasher.hash(passwordTextField.getText()));
                 statement.setString(9, specialPasswordTextField.getText());
 
                 int rowsAffected = statement.executeUpdate(); // Execute the update

@@ -32,6 +32,7 @@ public class StudentEditProfile implements Localisation {
     private String sex;
     private LocalDate birthDate;
 
+
     public void setStudentMenuWindow(StudentMenuWindow studentMenuWindow) {
         this.studentMenuWindow = studentMenuWindow;
     }
@@ -75,7 +76,7 @@ public class StudentEditProfile implements Localisation {
         CommonMethods.setupDatePicker(datePicker);
     }
 
-    private String originalPhone, originalEmail;
+    private String originalPhone, originalEmail, currentPasswordHash;
 
     public void selectInformationFromDatabase() throws SQLException {
         Connection connection = DriverManager.getConnection(DataBase.DATABASEURL, DataBase.USERNAME, DataBase.PASSWORD);
@@ -100,7 +101,10 @@ public class StudentEditProfile implements Localisation {
                     setSexRadioButtons(sex);
 
                     categoryComboBox.setValue(resultSet.getString("Категорія"));
-                    passwordTextField.setText(resultSet.getString("Пароль_входу"));
+
+                    currentPasswordHash = resultSet.getString("Пароль_входу");
+                    passwordTextField.clear();
+                    passwordTextField.setPromptText("Новий пароль");
 
                     originalPhone = resultSet.getString("Номер_телефону");
                     originalEmail = resultSet.getString("E-mail");
@@ -175,6 +179,15 @@ public class StudentEditProfile implements Localisation {
     }
 
     public String updateStudentProfileInDatabase() throws SQLException {
+        String passwordToSave;
+
+        if (passwordTextField.getText().isBlank()) {
+            // залишаємо старий хеш
+            passwordToSave = currentPasswordHash;
+        } else {
+            // користувач ввів новий пароль
+            passwordToSave = PasswordHasher.hash(passwordTextField.getText());
+        }
         Connection connection = DriverManager.getConnection(DataBase.DATABASEURL, DataBase.USERNAME, DataBase.PASSWORD);
         try {
             if (!phoneTextField.getText().equals(originalPhone) || !emailTextField.getText().equals(originalEmail)) {
@@ -191,7 +204,7 @@ public class StudentEditProfile implements Localisation {
                 statement.setString(6, emailTextField.getText());
                 statement.setString(7, sex);
                 statement.setString(8, categoryComboBox.getValue());
-                statement.setString(9, passwordTextField.getText());
+                statement.setString(9, passwordToSave);
                 statement.setString(10, String.valueOf(StudentMenuWindow.id_student));
 
                 int rowsAffected = statement.executeUpdate(); // Execute the update
