@@ -4,12 +4,32 @@ import autoschool.autoschool_javafx.Instructor.InstructorMenuWindow;
 import autoschool.autoschool_javafx.Student.StudentMenuWindow;
 import javafx.scene.control.TextField;
 
+import java.io.IOException;
+import java.io.Reader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.*;
+import java.util.Properties;
 
 public class DataBase {
-    public static final String DATABASEURL = "jdbc:mysql://localhost:3306/автошкола";
-    public static final String USERNAME = "root";
-    public static final String PASSWORD = "";
+    // ^ Параметри підключення читаються з db.properties (не в git, шаблон: db.properties.example).
+    // ^ Шлях до файлу можна змінити: -Ddb.config=шлях
+    private static final Properties CONFIG = loadConfig();
+    public static final String DATABASEURL = CONFIG.getProperty("db.url", "");
+    public static final String USERNAME = CONFIG.getProperty("db.user", "");
+    public static final String PASSWORD = CONFIG.getProperty("db.password", "");
+
+    private static Properties loadConfig() {
+        Properties properties = new Properties();
+        Path path = Path.of(System.getProperty("db.config", "db.properties")).toAbsolutePath();
+        try (Reader reader = Files.newBufferedReader(path, StandardCharsets.UTF_8)) {
+            properties.load(reader);
+        } catch (IOException e) {
+            System.err.println("Не вдалося прочитати налаштування БД: " + path + " (" + e + ")");
+        }
+        return properties;
+    }
 
     // ^ перевірка чи підключена програма до БД
     public static boolean isDatabaseConnected() {

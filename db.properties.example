@@ -1,0 +1,4 @@
+# Скопіюйте у db.properties (поруч із pom.xml) і впишіть пароль. db.properties не потрапляє в git.
+db.url=jdbc:mysql://localhost:3307/автошкола
+db.user=autopro_app
+db.password=
