@@ -1,6 +1,5 @@
 package autoschool.autoschool_javafx;
 
-import autoschool.autoschool_javafx.Instructor.InstructorMenuWindow;
 import autoschool.autoschool_javafx.Student.StudentMenuWindow;
 import javafx.scene.control.TextField;
 
@@ -149,32 +148,18 @@ public class DataBase {
 
 
     public static void insertResultIntoDatabase(String name, int max_score, int score) {
-        try (Connection connection = DriverManager.getConnection(DataBase.DATABASEURL, DataBase.USERNAME, DataBase.PASSWORD)) {
-            String sql;
-            switch (MainWindow.currentRoleState) {
-                case 0 -> {
-                    sql = "INSERT INTO `тести_теорія`(`Назва`, `Максимум_балів`, `Результати`, `id_студент`, `Id_інструктор`) " +
-                            "VALUES (?, ?, ?, ?, NULL)";
-                    try (PreparedStatement statement = connection.prepareStatement(sql)) {
-                        statement.setString(1, name);
-                        statement.setInt(2, max_score);
-                        statement.setInt(3, score);
-                        statement.setInt(4, StudentMenuWindow.id_student);
-                        statement.executeUpdate();
-                    }
-                }
-                case 1 -> {
-                    sql = "INSERT INTO `тести_теорія`(`Назва`, `Максимум_балів`, `Результати`, `id_студент`, `Id_інструктор`) " +
-                            "VALUES (?, ?, ?, NULL ,?)";
-                    try (PreparedStatement statement = connection.prepareStatement(sql)) {
-                        statement.setString(1, name);
-                        statement.setInt(2, max_score);
-                        statement.setInt(3, score);
-                        statement.setInt(4, InstructorMenuWindow.id_instructor);
-                        statement.executeUpdate();
-                    }
-                }
-            }
+        if (MainWindow.currentRoleState != 0) {
+            return; // Результати тестів зберігаються лише для студентів
+        }
+
+        String sql = "INSERT INTO `тести_теорія`(`Назва`, `Максимум_балів`, `Результати`, `id_студент`) VALUES (?, ?, ?, ?)";
+        try (Connection connection = DriverManager.getConnection(DataBase.DATABASEURL, DataBase.USERNAME, DataBase.PASSWORD);
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, name);
+            statement.setInt(2, max_score);
+            statement.setInt(3, score);
+            statement.setInt(4, StudentMenuWindow.id_student);
+            statement.executeUpdate();
 
             System.out.println("Result inserted into the database successfully.");
         } catch (SQLException e) {
