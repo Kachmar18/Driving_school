@@ -14,7 +14,7 @@ Use the Maven wrapper (`mvnw.cmd` on Windows, `./mvnw` elsewhere):
 .\mvnw.cmd test -Dtest=ClassName#method
 ```
 
-JUnit 5 is declared in `pom.xml`, but there is no `src/test` yet. No Surefire version is pinned, so check that tests are actually discovered when adding the first ones. No linter is configured.
+Tests are JUnit 5 in `src/test`, run by the Surefire version pinned in `pom.xml`. No linter is configured.
 
 Beyond the main window and login/registration forms, the app needs the MySQL database `автошкола`. It runs in Docker (`compose.yaml`: MySQL 8.4 on `127.0.0.1:3307` with `lower_case_table_names=1`, phpMyAdmin on `:8081`; start with `docker compose up -d`). `DataBase` reads `db.url`/`db.user`/`db.password` from `db.properties` in the working directory (override with `-Ddb.config=<path>`; template `db.properties.example`). `db.properties`, `.env` and `.env.claude` hold passwords and are git-ignored; never print or commit them. Schema and data changes are numbered scripts in `db/` (see `db/README.md`), run in order; the original application tables have no script, so infer them from the SQL in the code.
 

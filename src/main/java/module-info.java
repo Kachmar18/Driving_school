@@ -18,4 +18,5 @@ module autoschool.autoschool_javafx {
     opens autoschool.autoschool_javafx.Instructor to javafx.fxml;
     exports autoschool.autoschool_javafx.TestsPDR;
     opens autoschool.autoschool_javafx.TestsPDR to javafx.fxml;
+    opens autoschool.autoschool_javafx.Adaptive;
 }
