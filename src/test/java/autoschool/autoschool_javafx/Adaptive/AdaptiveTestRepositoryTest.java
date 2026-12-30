@@ -1,7 +1,9 @@
 package autoschool.autoschool_javafx.Adaptive;
 
 import autoschool.autoschool_javafx.Adaptive.QuestionContent.Option;
+import autoschool.autoschool_javafx.Adaptive.TestResult.TopicResult;
 import autoschool.autoschool_javafx.DataBase;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -33,17 +35,18 @@ class AdaptiveTestRepositoryTest {
 
     private static int studentId;
 
+    private static Connection database;
+
     private final AdaptiveTestRepository repository = new AdaptiveTestRepository();
 
     @BeforeAll
     static void findStudent() throws SQLException {
-        Connection connection = null;
         try {
-            connection = connect();
+            database = connect();
         } catch (SQLException e) {
             assumeTrue(false, "База недоступна: " + e.getMessage());
         }
-        try (Connection open = connection; Statement statement = open.createStatement();
+        try (Statement statement = database.createStatement();
              ResultSet rows = statement.executeQuery("SELECT MIN(`id_студент`) FROM `студент`")) {
             rows.next();
             studentId = rows.getInt(1);
@@ -51,14 +54,21 @@ class AdaptiveTestRepositoryTest {
         assumeTrue(studentId > 0, "У базі немає студентів");
     }
 
+    @AfterAll
+    static void closeConnection() throws SQLException {
+        if (database != null) {
+            database.close();
+        }
+    }
+
     @Test
     void studentWithoutProfileGetsDiagnosticTest() throws SQLException {
-        assertTrue(repository.isDiagnostic(-1));
+        assertTrue(AdaptiveTestRepository.isDiagnostic(database, -1));
     }
 
     @Test
     void activeParamsAreRead() throws SQLException {
-        AdaptiveParams params = repository.loadParams();
+        AdaptiveParams params = AdaptiveTestRepository.loadParams(database);
 
         assertTrue(params.id() > 0);
         assertEquals(20, params.questionCount());
@@ -72,41 +82,43 @@ class AdaptiveTestRepositoryTest {
 
     @Test
     void candidatesCoverAllBlocksWithoutDuplicates() throws SQLException {
-        List<Candidate> candidates = repository.loadCandidates(studentId);
+        List<Candidate> candidates = AdaptiveTestRepository.loadCandidates(database, studentId);
 
         assertEquals(candidates.size(), candidates.stream().map(Candidate::questionId).distinct().count());
         assertEquals(10, candidates.stream().map(Candidate::blockId).distinct().count());
         assertTrue(candidates.stream().allMatch(q -> q.priority() > 0 && q.priority() <= 1));
         assertTrue(candidates.stream().allMatch(q -> q.critical() == (q.criticality() == 1.0)));
-        assertTrue(repository.loadCandidates(-1).isEmpty());
+        assertTrue(AdaptiveTestRepository.loadCandidates(database, -1).isEmpty());
     }
 
     @Test
-    void contentIsLoadedForSelectedQuestionsOnly() throws SQLException {
-        TestGenerator generator = new TestGenerator(new Random(1));
-        List<Candidate> candidates = repository.loadCandidates(studentId);
+    void createdTestHasContentForItsQuestionsOnly() throws SQLException {
+        AdaptiveTest test = repository.createTest(studentId);
 
-        for (List<SelectedQuestion> test : List.of(generator.diagnostic(candidates),
-                generator.adaptive(candidates, repository.loadParams()))) {
-            List<Integer> ids = test.stream().map(q -> q.question().questionId()).toList();
-            Map<Integer, QuestionContent> content = repository.loadContent(ids);
+        assertEquals(studentId, test.studentId());
+        assertEquals(20, test.questions().size());
+        assertEquals(test.questions().stream().map(q -> q.question().questionId()).collect(Collectors.toSet()),
+                test.content().keySet());
+        assertEquals(test.questions().stream().map(q -> q.question().topicId()).collect(Collectors.toSet()),
+                test.topicNames().keySet());
+        test.content().values().forEach(question -> {
+            assertFalse(question.text().isBlank());
+            assertTrue(question.options().size() >= 2, "питання " + question.questionId());
+            assertEquals(1, question.options().stream().filter(Option::correct).count(),
+                    "питання " + question.questionId());
+        });
+    }
 
-            assertEquals(20, ids.size());
-            assertEquals(ids.stream().collect(Collectors.toSet()), content.keySet());
-            content.values().forEach(question -> {
-                assertFalse(question.text().isBlank());
-                assertTrue(question.options().size() >= 2, "питання " + question.questionId());
-                assertEquals(1, question.options().stream().filter(Option::correct).count(),
-                        "питання " + question.questionId());
-            });
-        }
-        assertTrue(repository.loadContent(List.of()).isEmpty());
+    @Test
+    void studentWithoutQuestionsGetsNoTest() {
+        assertThrows(SQLException.class, () -> repository.createTest(-1));
     }
 
     @Test
     void imagesAreJpegOrPngAndMissingImageIsNull() throws SQLException {
-        List<Integer> ids = repository.loadCandidates(studentId).stream().map(Candidate::questionId).toList();
-        List<byte[]> images = repository.loadContent(ids).values().stream().map(QuestionContent::image).toList();
+        List<Integer> ids = AdaptiveTestRepository.loadCandidates(database, studentId).stream().map(Candidate::questionId).toList();
+        List<byte[]> images = AdaptiveTestRepository.loadContent(database, ids).values().stream()
+                .map(QuestionContent::image).toList();
 
         assertTrue(images.stream().anyMatch(image -> image == null));
         List<byte[]> present = images.stream().filter(image -> image != null).toList();
@@ -122,7 +134,7 @@ class AdaptiveTestRepositoryTest {
         inRolledBackTransaction((connection, student) -> {
             // Діагностика: критичні й кожне третє питання неправильні, останнє без відповіді
             assertTrue(AdaptiveTestRepository.isDiagnostic(connection, student));
-            AdaptiveTest first = generate(connection, student, true);
+            AdaptiveTest first = generate(connection, student);
             Set<Integer> firstCorrect = first.questions().stream()
                     .filter(q -> !q.question().critical() && q.order() % 3 != 0 && q.order() != 20)
                     .map(q -> q.question().questionId()).collect(Collectors.toSet());
@@ -160,11 +172,21 @@ class AdaptiveTestRepositoryTest {
                     "SELECT COUNT(*) FROM `рекомендація` WHERE `id_текстування` = " + firstResult.testId()
                             + " AND FIND_IN_SET('критичні_помилки', `Причини`)") > 0);
 
+            // Результат для екрана: усі теми тесту, від найслабшої
+            assertEquals(firstMastery, firstResult.topics().stream()
+                    .collect(Collectors.toMap(TopicResult::topicId, TopicResult::mastery)));
+            assertEquals(firstResult.topics().stream().map(TopicResult::mastery).sorted().toList(),
+                    firstResult.topics().stream().map(TopicResult::mastery).toList());
+            assertEquals(20, firstResult.topics().stream().mapToInt(TopicResult::askedCount).sum());
+            assertEquals(firstCorrect.size(), firstResult.topics().stream().mapToInt(TopicResult::correctCount).sum());
+            assertTrue(firstResult.topics().stream().noneMatch(topic -> topic.topicName().isBlank()));
+
             // Адаптивний: усі відповіді неправильні
             assertFalse(AdaptiveTestRepository.isDiagnostic(connection, student));
             Set<Integer> topicsWithErrors = first.questions().stream().map(SelectedQuestion::question)
                     .filter(q -> !firstCorrect.contains(q.questionId())).map(Candidate::topicId).collect(Collectors.toSet());
-            AdaptiveTest second = generate(connection, student, false);
+            AdaptiveTest second = generate(connection, student);
+            assertFalse(second.diagnostic());
             assertTrue(second.questions().stream().noneMatch(q -> first.content().containsKey(q.question().questionId())));
 
             TestResult secondResult = AdaptiveTestRepository.save(connection, second, answers(second, Set.of()));
@@ -183,15 +205,16 @@ class AdaptiveTestRepositoryTest {
                     "SELECT SUM(`Показів`) FROM `стан_питання` WHERE `id_студент` = " + student));
             assertEquals(40 - firstCorrect.size(), count(connection,
                     "SELECT SUM(`Помилок`) FROM `стан_питання` WHERE `id_студент` = " + student));
-            assertEquals(secondResult.recommendations().size(), count(connection,
-                    "SELECT COUNT(*) FROM `рекомендація` WHERE `id_текстування` = " + secondResult.testId()));
+            assertEquals(secondResult.topics().stream().filter(topic -> !topic.reasons().isEmpty()).count(),
+                    count(connection, "SELECT COUNT(*) FROM `рекомендація` WHERE `id_текстування` = "
+                            + secondResult.testId()));
         });
     }
 
     @Test
     void repeatedQuestionUpdatesItsStateAndClearsCriticalError() throws SQLException {
         inRolledBackTransaction((connection, student) -> {
-            AdaptiveTest test = generate(connection, student, true);
+            AdaptiveTest test = generate(connection, student);
             Set<Integer> all = Set.copyOf(test.content().keySet());
 
             AdaptiveTestRepository.save(connection, test, answers(test, Set.of()));
@@ -207,7 +230,7 @@ class AdaptiveTestRepositoryTest {
     @Test
     void answersThatDoNotMatchTestAreRejected() throws SQLException {
         inRolledBackTransaction((connection, student) -> {
-            AdaptiveTest test = generate(connection, student, true);
+            AdaptiveTest test = generate(connection, student);
             Answer answer = answers(test, Set.of()).get(0);
 
             assertThrows(IllegalArgumentException.class,
@@ -220,7 +243,7 @@ class AdaptiveTestRepositoryTest {
     @Test
     void failedSaveLeavesNothingInDatabase() throws SQLException {
         try (Connection connection = connect()) {
-            AdaptiveTest test = generate(connection, studentId, true);
+            AdaptiveTest test = generate(connection, studentId);
             List<Answer> answers = answers(test, Set.of());
             // Варіант чужого питання: тест уже вставлено, а відповідь база відхиляє
             answers.set(0, new Answer(answers.get(0).questionId(), answers.get(1).optionId(), 1500));
@@ -259,14 +282,8 @@ class AdaptiveTestRepositoryTest {
         }
     }
 
-    private AdaptiveTest generate(Connection connection, int student, boolean diagnostic) throws SQLException {
-        TestGenerator generator = new TestGenerator(new Random(7));
-        AdaptiveParams params = repository.loadParams();
-        List<Candidate> candidates = AdaptiveTestRepository.loadCandidates(connection, student);
-        List<SelectedQuestion> questions = diagnostic
-                ? generator.diagnostic(candidates) : generator.adaptive(candidates, params);
-        return new AdaptiveTest(student, diagnostic, params, questions,
-                repository.loadContent(questions.stream().map(q -> q.question().questionId()).toList()));
+    private static AdaptiveTest generate(Connection connection, int student) throws SQLException {
+        return AdaptiveTestRepository.createTest(connection, student, new TestGenerator(new Random(7)));
     }
 
     /** Відповіді на всі питання: правильні для correctIds, решта неправильні. */

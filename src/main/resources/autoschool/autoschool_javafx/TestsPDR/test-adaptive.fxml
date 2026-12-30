@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import com.jfoenix.controls.JFXButton?>
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.ScrollPane?>
+<?import javafx.scene.image.Image?>
+<?import javafx.scene.image.ImageView?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.Pane?>
+<?import javafx.scene.layout.VBox?>
+
+<Pane maxHeight="-Infinity" maxWidth="-Infinity" minHeight="-Infinity" minWidth="-Infinity" prefHeight="680.0" prefWidth="1400.0" style="-fx-background-color: #d4eaf7;" stylesheets="@../Css/additional-window-style.css" xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1" fx:controller="autoschool.autoschool_javafx.Adaptive.AdaptiveTestWindow">
+   <Label fx:id="testTitleLabel" layoutX="29.0" layoutY="10.0" prefWidth="940.0" styleClass="label-for-test" text="Адаптивний тест" />
+   <Label fx:id="progressLabel" alignment="CENTER_RIGHT" layoutX="973.0" layoutY="22.0" prefWidth="400.0" styleClass="label-number" text="Питання 1 з 20" />
+   <ScrollPane fx:id="questionScroll" fitToWidth="true" hbarPolicy="NEVER" layoutX="29.0" layoutY="95.0" prefHeight="505.0" prefWidth="1344.0" style="-fx-background: #d4eaf7; -fx-background-color: #d4eaf7;">
+      <VBox spacing="15.0">
+         <padding>
+            <Insets bottom="10.0" left="10.0" right="20.0" top="10.0" />
+         </padding>
+         <Label fx:id="questionLabel" minHeight="-Infinity" styleClass="label-question" text="Текст питання" wrapText="true" />
+         <HBox spacing="30.0">
+            <ImageView fx:id="questionImage" pickOnBounds="true" preserveRatio="true" />
+            <VBox fx:id="optionsBox" spacing="15.0" HBox.hgrow="ALWAYS" />
+         </HBox>
+      </VBox>
+   </ScrollPane>
+   <JFXButton fx:id="interruptButton" alignment="BASELINE_LEFT" layoutX="30.0" layoutY="620.0" minWidth="250.0" onAction="#interruptButton" styleClass="jfx-button-return" text="Перервати тест">
+      <graphic>
+         <ImageView fitHeight="78.0" fitWidth="27.0" pickOnBounds="true" preserveRatio="true">
+            <Image url="@../Icons/Return_icon.png" />
+         </ImageView>
+      </graphic>
+   </JFXButton>
+   <!-- «Завершити» стоїть окремо від «Далі», щоб зайвий клік по «Далі» не завершив тест -->
+   <JFXButton fx:id="previousButton" layoutX="554.0" layoutY="620.0" minWidth="200.0" onAction="#previousButton" text="Назад" />
+   <JFXButton fx:id="nextButton" layoutX="784.0" layoutY="620.0" minWidth="200.0" onAction="#nextButton" text="Далі" />
+   <JFXButton fx:id="doneTestButton" layoutX="1034.0" layoutY="620.0" minHeight="40.0" minWidth="310.0" onAction="#doneTestButton" text="Завершити тестування" visible="false">
+      <graphic>
+         <ImageView fitHeight="78.0" fitWidth="27.0" pickOnBounds="true" preserveRatio="true">
+            <Image url="@../Icons/save_icon.png" />
+         </ImageView>
+      </graphic>
+   </JFXButton>
+</Pane>

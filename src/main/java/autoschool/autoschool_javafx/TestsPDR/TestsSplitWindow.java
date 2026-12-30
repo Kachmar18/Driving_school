@@ -1,5 +1,6 @@
 package autoschool.autoschool_javafx.TestsPDR;
 
+import autoschool.autoschool_javafx.Adaptive.AdaptiveTestWindow;
 import autoschool.autoschool_javafx.BasicValues;
 import autoschool.autoschool_javafx.Instructor.InstructorMenuWindow;
 import autoschool.autoschool_javafx.LanguageManager;
@@ -15,14 +16,17 @@ import javafx.scene.Scene;
 import javafx.scene.control.Hyperlink;
 import javafx.scene.control.Label;
 import javafx.scene.image.Image;
+import javafx.scene.layout.StackPane;
 import javafx.stage.Stage;
 
 import java.io.IOException;
+import java.sql.SQLException;
 import java.util.Objects;
 
 public class TestsSplitWindow extends Application implements Localisation {
-    public JFXButton passExamButton, trainingRideTestButton, trafficControlTestButton;
-    public Label testPDRTopics, questions_20, questions_14, questions_7;
+    public JFXButton passExamButton, trainingRideTestButton, trafficControlTestButton, adaptiveTestButton;
+    public Label testPDRTopics, questions_20, questions_14, questions_7, questionsAdaptive;
+    public StackPane adaptiveTestPane;
     public Hyperlink hyperlinkTests;
 
     public int currentRoleState;
@@ -42,6 +46,12 @@ public class TestsSplitWindow extends Application implements Localisation {
         primaryStage.setResizable(false); // * Відключаємо можливість масштабування вікна
 
         primaryStage.show();
+    }
+
+    public void initialize() {
+        boolean isStudent = MainWindow.currentRoleState == 0; // Профіль знань є лише в студентів
+        adaptiveTestPane.setVisible(isStudent);
+        adaptiveTestPane.setManaged(isStudent);
     }
 
     public void setStudentMenuWindow(StudentMenuWindow menuWindow) {
@@ -64,9 +74,11 @@ public class TestsSplitWindow extends Application implements Localisation {
         passExamButton.setText(LanguageManager.getString("passExamButton"));
         trainingRideTestButton.setText(LanguageManager.getString("trainingRideTestButton"));
         trafficControlTestButton.setText(LanguageManager.getString("trafficControlTestButton"));
+        adaptiveTestButton.setText(LanguageManager.getString("adaptiveTestButton"));
 
         testPDRTopics.setText(LanguageManager.getString("testPDRTopics"));
         questions_20.setText(LanguageManager.getString("questions_20"));
+        questionsAdaptive.setText(LanguageManager.getString("questions_20"));
         questions_14.setText(LanguageManager.getString("questions_14"));
         questions_7.setText(LanguageManager.getString("questions_7"));
 
@@ -95,6 +107,24 @@ public class TestsSplitWindow extends Application implements Localisation {
                 instructorMenuWindow.contentArea.getChildren().setAll(fxml);
             }
         }
+    }
+
+    public void adaptiveTestButton() throws IOException {
+        FXMLLoader loader = new FXMLLoader(getClass().getResource("/autoschool/autoschool_javafx/TestsPDR/test-adaptive.fxml"));
+        Parent fxml = loader.load();
+
+        AdaptiveTestWindow adaptiveTestWindow = loader.getController();
+        adaptiveTestWindow.setStudentMenuWindow(studentMenuWindow);
+        adaptiveTestWindow.setCurrentLanguage();
+        try {
+            adaptiveTestWindow.startTest();
+        } catch (SQLException e) {
+            e.printStackTrace();
+            BasicValues.showErrorAlert(LanguageManager.getString("dbConnectionError"));
+            return;
+        }
+
+        studentMenuWindow.contentArea.getChildren().setAll(fxml);
     }
 
     public void trainingRideTestButton() throws IOException {

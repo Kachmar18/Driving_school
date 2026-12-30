@@ -6,11 +6,18 @@ import java.util.Set;
 /**
  * Результат збереженого тесту.
  *
- * @param testId          `id_текстування`
- * @param recommendations поради для тем цього тесту, спершу найслабші
+ * @param testId `id_текстування`
+ * @param topics усі теми цього тесту, спершу найслабші
  */
-record TestResult(int testId, int correctCount, int questionCount, List<Recommendation> recommendations) {
+record TestResult(int testId, int correctCount, int questionCount, List<TopicResult> topics) {
 
-    record Recommendation(int topicId, double mastery, Set<KnowledgeProfile.Reason> reasons) {
+    /**
+     * Тема після тесту.
+     *
+     * @param mastery нове M
+     * @param reasons чому тему варто повторити; порожня множина - поради немає
+     */
+    record TopicResult(int topicId, String topicName, int askedCount, int correctCount, double mastery,
+                       Set<KnowledgeProfile.Reason> reasons) {
     }
 }

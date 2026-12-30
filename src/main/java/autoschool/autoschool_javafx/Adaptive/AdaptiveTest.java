@@ -9,9 +9,11 @@ import java.util.Map;
  * @param diagnostic діагностичний тест; інакше адаптивний
  * @param params     набір параметрів, з яким тест згенеровано
  * @param content    вміст питань тесту; ключ - id питання
+ * @param topicNames назви тем тесту; ключ - id теми
  */
 record AdaptiveTest(int studentId, boolean diagnostic, AdaptiveParams params,
-                    List<SelectedQuestion> questions, Map<Integer, QuestionContent> content) {
+                    List<SelectedQuestion> questions, Map<Integer, QuestionContent> content,
+                    Map<Integer, String> topicNames) {
 
     /** Чи правильний обраний варіант; питання без відповіді (null) вважається неправильним. */
     boolean isCorrect(int questionId, Answer answer) {

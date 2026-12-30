@@ -3,7 +3,7 @@ package autoschool.autoschool_javafx.Adaptive;
 import autoschool.autoschool_javafx.Adaptive.KnowledgeProfile.Reason;
 import autoschool.autoschool_javafx.Adaptive.KnowledgeProfile.TopicState;
 import autoschool.autoschool_javafx.Adaptive.QuestionContent.Option;
-import autoschool.autoschool_javafx.Adaptive.TestResult.Recommendation;
+import autoschool.autoschool_javafx.Adaptive.TestResult.TopicResult;
 import autoschool.autoschool_javafx.DataBase;
 
 import java.sql.Connection;
@@ -19,9 +19,9 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
@@ -52,6 +52,9 @@ final class AdaptiveTestRepository {
     private static final String SQL_OPTIONS =
             "SELECT `id_питання`, `id_варіанту`, `Текст`, `Правильний` FROM `варіант_відповіді` " +
             "WHERE `id_питання` IN (%s) ORDER BY `id_питання`, `Порядок`";
+
+    private static final String SQL_TOPIC_NAMES =
+            "SELECT `id_тема`, `Назва` FROM `тема` WHERE `id_тема` IN (%s)";
 
     private static final String SQL_MASTERY =
             "SELECT `id_тема`, `Майстерність`, `Повторні_помилки` FROM `рівень_майстерності` " +
@@ -92,13 +95,31 @@ final class AdaptiveTestRepository {
             "INSERT INTO `рекомендація` (`id_студент`, `id_тема`, `id_текстування`, `Причини`, `Майстерність`) " +
             "VALUES (?, ?, ?, ?, ?)";
 
-    /** Профілю ще немає - студент проходить діагностичний тест, інакше адаптивний. */
-    boolean isDiagnostic(int studentId) throws SQLException {
+    /** Готовий до проходження тест: режим за профілем студента, підібрані питання та їхній вміст. */
+    AdaptiveTest createTest(int studentId) throws SQLException {
         try (Connection connection = connect()) {
-            return isDiagnostic(connection, studentId);
+            return createTest(connection, studentId, new TestGenerator(new Random()));
         }
     }
 
+    static AdaptiveTest createTest(Connection connection, int studentId, TestGenerator generator) throws SQLException {
+        boolean diagnostic = isDiagnostic(connection, studentId);
+        AdaptiveParams params = loadParams(connection);
+        List<Candidate> candidates = loadCandidates(connection, studentId);
+        List<SelectedQuestion> questions = diagnostic
+                ? generator.diagnostic(candidates) : generator.adaptive(candidates, params);
+        if (questions.isEmpty()) {
+            throw new SQLException("Для студента " + studentId + " немає доступних питань");
+        }
+
+        List<Integer> questionIds = questions.stream().map(selected -> selected.question().questionId()).toList();
+        Set<Integer> topicIds = questions.stream()
+                .map(selected -> selected.question().topicId()).collect(Collectors.toSet());
+        return new AdaptiveTest(studentId, diagnostic, params, questions,
+                loadContent(connection, questionIds), loadTopicNames(connection, topicIds));
+    }
+
+    /** Профілю ще немає - студент проходить діагностичний тест, інакше адаптивний. */
     static boolean isDiagnostic(Connection connection, int studentId) throws SQLException {
         try (PreparedStatement statement = connection.prepareStatement(SQL_HAS_PROFILE)) {
             statement.setInt(1, studentId);
@@ -110,9 +131,8 @@ final class AdaptiveTestRepository {
     }
 
     /** Активний набір параметрів; база не дозволяє мати два активні. */
-    AdaptiveParams loadParams() throws SQLException {
-        try (Connection connection = connect();
-             PreparedStatement statement = connection.prepareStatement(SQL_PARAMS);
+    static AdaptiveParams loadParams(Connection connection) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(SQL_PARAMS);
              ResultSet rows = statement.executeQuery()) {
             if (!rows.next()) {
                 throw new SQLException("У таблиці `параметри_адаптивності` немає активного набору");
@@ -130,12 +150,6 @@ final class AdaptiveTestRepository {
     }
 
     /** Усі активні питання для категорії студента, вже з пріоритетом P. Без текстів і зображень. */
-    List<Candidate> loadCandidates(int studentId) throws SQLException {
-        try (Connection connection = connect()) {
-            return loadCandidates(connection, studentId);
-        }
-    }
-
     static List<Candidate> loadCandidates(Connection connection, int studentId) throws SQLException {
         try (PreparedStatement statement = connection.prepareStatement(SQL_CANDIDATES)) {
             statement.setInt(1, studentId);
@@ -159,24 +173,31 @@ final class AdaptiveTestRepository {
     }
 
     /** Тексти, варіанти й зображення вибраних питань; ключ - id питання. */
-    Map<Integer, QuestionContent> loadContent(Collection<Integer> questionIds) throws SQLException {
-        if (questionIds.isEmpty()) {
-            return Map.of();
-        }
-        try (Connection connection = connect()) {
-            Map<Integer, List<Option>> options = loadOptions(connection, questionIds);
-            Map<Integer, QuestionContent> content = new LinkedHashMap<>();
-
-            try (PreparedStatement statement = prepareForIds(connection, SQL_QUESTIONS, questionIds);
-                 ResultSet rows = statement.executeQuery()) {
-                while (rows.next()) {
-                    int id = rows.getInt("id_питання");
-                    content.put(id, new QuestionContent(id, rows.getString("Текст"), rows.getBytes("Дані"),
-                            options.getOrDefault(id, List.of())));
-                }
+    static Map<Integer, QuestionContent> loadContent(Connection connection, Collection<Integer> questionIds)
+            throws SQLException {
+        Map<Integer, List<Option>> options = loadOptions(connection, questionIds);
+        Map<Integer, QuestionContent> content = new HashMap<>();
+        try (PreparedStatement statement = prepareForIds(connection, SQL_QUESTIONS, questionIds);
+             ResultSet rows = statement.executeQuery()) {
+            while (rows.next()) {
+                int id = rows.getInt("id_питання");
+                content.put(id, new QuestionContent(id, rows.getString("Текст"), rows.getBytes("Дані"),
+                        options.getOrDefault(id, List.of())));
             }
-            return content;
         }
+        return content;
+    }
+
+    private static Map<Integer, String> loadTopicNames(Connection connection, Collection<Integer> topicIds)
+            throws SQLException {
+        Map<Integer, String> names = new HashMap<>();
+        try (PreparedStatement statement = prepareForIds(connection, SQL_TOPIC_NAMES, topicIds);
+             ResultSet rows = statement.executeQuery()) {
+            while (rows.next()) {
+                names.put(rows.getInt("id_тема"), rows.getString("Назва"));
+            }
+        }
+        return names;
     }
 
     private static Map<Integer, List<Option>> loadOptions(Connection connection, Collection<Integer> questionIds)
@@ -236,14 +257,17 @@ final class AdaptiveTestRepository {
         saveQuestionStates(connection, test, correctIds);
         saveMastery(connection, test.studentId(), after.values());
 
-        List<Recommendation> recommendations = after.values().stream()
-                .map(state -> new Recommendation(state.topicId(), state.mastery(), profile.recommend(state)))
-                .filter(recommendation -> !recommendation.reasons().isEmpty())
-                .sorted(Comparator.comparingDouble(Recommendation::mastery))
-                .toList();
-        insertRecommendations(connection, test.studentId(), testId, recommendations);
+        List<TopicResult> topics = new ArrayList<>();
+        askedByTopic.forEach((topicId, asked) -> {
+            int correctCount = (int) asked.stream().filter(q -> correctIds.contains(q.questionId())).count();
+            TopicState state = after.get(topicId);
+            topics.add(new TopicResult(topicId, test.topicNames().get(topicId), asked.size(), correctCount,
+                    state.mastery(), profile.recommend(state)));
+        });
+        topics.sort(Comparator.comparingDouble(TopicResult::mastery));
+        insertRecommendations(connection, test.studentId(), testId, topics);
 
-        return new TestResult(testId, correctIds.size(), test.questions().size(), recommendations);
+        return new TestResult(testId, correctIds.size(), test.questions().size(), topics);
     }
 
     private static Map<Integer, Answer> answersByQuestion(AdaptiveTest test, List<Answer> answers) {
@@ -376,15 +400,18 @@ final class AdaptiveTestRepository {
     }
 
     private static void insertRecommendations(Connection connection, int studentId, int testId,
-                                              List<Recommendation> recommendations) throws SQLException {
+                                              List<TopicResult> topics) throws SQLException {
         try (PreparedStatement statement = connection.prepareStatement(SQL_INSERT_RECOMMENDATION)) {
-            for (Recommendation recommendation : recommendations) {
+            for (TopicResult topic : topics) {
+                if (topic.reasons().isEmpty()) {
+                    continue;
+                }
                 statement.setInt(1, studentId);
-                statement.setInt(2, recommendation.topicId());
+                statement.setInt(2, topic.topicId());
                 statement.setInt(3, testId);
-                statement.setString(4, recommendation.reasons().stream()
+                statement.setString(4, topic.reasons().stream()
                         .map(AdaptiveTestRepository::storedName).collect(Collectors.joining(",")));
-                statement.setDouble(5, recommendation.mastery());
+                statement.setDouble(5, topic.mastery());
                 statement.addBatch();
             }
             statement.executeBatch();
